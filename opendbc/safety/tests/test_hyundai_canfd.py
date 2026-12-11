@@ -961,6 +961,82 @@ class TestHyundaiCanfdLKASteeringAltAngleWheelButtons(TestHyundaiCanfdLKASteerin
     self.assertTrue(self.safety.get_controls_allowed())
 
 
+class HyundaiCanfdHybridHalfRateGasMixin:
+  """
+    2026 Palisade HYBRID (LX3 HEV): HYBRID_GAS is set, 0x100 is not on the powertrain bus, and the gas pedal is
+    ACCELERATOR_ALT (0x105, 32 B, 50 Hz, counter +2). The RX checks must validate 0x105 in the gas slot, and must not
+    accept 0x100 in its place. The gas car (no HYBRID_GAS) keeps requiring 0x100 and must not accept 0x105.
+  """
+
+  GAS_MSG = ("ACCELERATOR_ALT", "ACCELERATOR_PEDAL")
+  BASE_FLAGS = (HyundaiSafetyFlags.CANFD_LKA_STEER_MSG | HyundaiSafetyFlags.CANFD_LKA_STEER_MSG_ALT |
+                HyundaiSafetyFlags.CANFD_ALT_BUTTONS)
+
+  def _set_hooks(self, extra=0):
+    # set_safety_hooks consumes the SP param, so it has to be applied again for every call
+    self.safety.set_current_safety_param_sp(self.SAFETY_PARAM_SP)
+    self.safety.set_safety_hooks(CarParams.SafetyModel.hyundaiCanfd, self.BASE_FLAGS | extra)
+    self.safety.init_tests()
+
+  def setUp(self):
+    super().setUp()
+    self._set_hooks(HyundaiSafetyFlags.HYBRID_GAS)
+
+  def _brake_alt_gas_msg(self, gas):
+    """ACCELERATOR_BRAKE_ALT (0x100) as the gas car relays it: counter +2"""
+    self.packer.make_can_msg_safety("ACCELERATOR_BRAKE_ALT", self.PT_BUS, {})
+    return self.packer.make_can_msg_safety("ACCELERATOR_BRAKE_ALT", self.PT_BUS, {"ACCELERATOR_PEDAL_PRESSED": gas})
+
+  def _rx_valid_after(self, **kwargs):
+    for _ in range(self.MAX_WRONG_COUNTERS + 1):
+      self._rx_checked_msgs(**kwargs)
+    return self.safety.safety_config_valid()
+
+  def test_hybrid_gas_requires_0x105(self):
+    self.assertTrue(self._rx_valid_after())
+
+  def test_hybrid_gas_0x100_does_not_satisfy_checks(self):
+    # the gas car's gas message on the correct bus with a correct +2 counter must not stand in for 0x105
+    self.assertFalse(self._rx_valid_after(gas_msg=self._brake_alt_gas_msg))
+
+  def test_hybrid_gas_0x105_on_wrong_bus_not_counted(self):
+    def wrong_bus_gas(gas):
+      self.packer.make_can_msg_safety(self.GAS_MSG[0], 0, {})
+      return self.packer.make_can_msg_safety(self.GAS_MSG[0], 0, {self.GAS_MSG[1]: gas})
+    self.assertFalse(self._rx_valid_after(gas_msg=wrong_bus_gas))
+
+  def test_hybrid_gas_0x105_wrong_length_not_counted(self):
+    def short_gas(gas):
+      msg = self._user_gas_msg(gas)
+      return libsafety_py.make_CANPacket(msg[0].addr, msg[0].bus, bytes(msg[0].data[0:24]))
+    # a 24 B frame at the same address is not the checked 32 B message
+    self.assertFalse(self._rx_valid_after(gas_msg=short_gas))
+
+  def test_gas_car_still_requires_0x100(self):
+    # same SP flags, HYBRID_GAS cleared: the gas slot is 0x100 again and 0x105 must not satisfy it
+    self._set_hooks()
+    self.assertTrue(self._rx_valid_after(gas_msg=self._brake_alt_gas_msg))
+    self._set_hooks()
+    self.assertFalse(self._rx_valid_after())
+
+  def test_hybrid_gas_pressed_read_from_0x105(self):
+    self.assertTrue(self._rx_valid_after())
+    self._rx(self._user_gas_msg(1))
+    self.assertTrue(self.safety.get_gas_pressed_prev())
+    self._rx(self._user_gas_msg(0))
+    self.assertFalse(self.safety.get_gas_pressed_prev())
+
+
+class TestHyundaiCanfdLKASteeringAltAngleHalfRateHybrid(HyundaiCanfdHybridHalfRateGasMixin,
+                                                       TestHyundaiCanfdLKASteeringAltAngleHalfRateCounters):
+  HALF_RATE_ADDRS = (0x105,)
+
+
+class TestHyundaiCanfdLKASteeringAltAngleWheelButtonsHybrid(HyundaiCanfdHybridHalfRateGasMixin,
+                                                           TestHyundaiCanfdLKASteeringAltAngleWheelButtons):
+  HALF_RATE_ADDRS = (0x105, 0x10B)
+
+
 CAMERA_SCC_COMBOS = [c for c in ALL_GAS_EV_HYBRID_COMBOS if c["EXTRA_SAFETY_PARAM"] & HyundaiSafetyFlags.CAMERA_SCC]
 
 
