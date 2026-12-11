@@ -1,0 +1,72 @@
+# 2026 Palisade Hybrid (LX3 HEV): test checklist for the palisade-hybrid fork
+
+Purpose: decide when the panda RX-check fix (commit 2ecc41cb) and the fork are solid enough to propose upstream. Keep this file updated in this branch; tick items as they are verified from logs, not from feel alone.
+
+Software under test: luck-y13/sunnypilot `palisade-hybrid` with opendbc_repo from luck-y13/opendbc `palisade-hybrid`. Device: comma 3X on the car's N harness (swapped pins). Safety model hyundaiCanfd, panda firmware is a debug-signed build from this tree.
+
+## Snapshot (update as we go)
+- [x] Hybrid fingerprints as HYUNDAI_PALISADE_LX3 (exact FW match).
+- [x] Panda RX checks valid: `safetyRxChecksInvalid` 0.0% in three routes (parked, manual drive, engaged drive).
+- [x] Stock cruise stays on once engaged (5 stretches, 11 to 38 s), no 0x10B cancel frames.
+- [x] Openpilot lateral (MADS) tracks: at >=25 mph hands-off, median error 0.19 deg, p99 1.7 deg.
+- [x] Lane changes worked (3).
+- [~] EV/engine transitions: the driver reports the engine kicked in a few times during the engaged drive (route 0000000e, 581 s). Emulating the new RX table on that route: 0x105 29060 frames, 0 bad checksums, exact +2 steps, no gaps over 1 s, max 1 counter strike (invalid needs 5); all seven checked messages clean. The transitions themselves are not visible in the logs (no known engine-state signal), so this is evidence, not a formal test; item 1 below still open.
+- [ ] Everything below.
+
+## Stop conditions (turn it all off and report; do not continue the test)
+Any wheel jerk, pull, or fighting you; a new or repeated alert you do not understand; cruise surging or braking unexpectedly; the screen freezing or rebooting while engaged; any panda or "communication issue" alert. Hands on the wheel and a clear road for every engagement test.
+
+## Before every drive
+- [ ] Device on the fork version (Settings > Software shows `palisade-hybrid`, commit 2F5FB8D) and booted to the normal screen; car fingerprinted (no "car unrecognized").
+- [ ] Belt on, doors closed; start with cruise and lane assist off.
+- [ ] Note the time of anything unusual (a rough clock time is enough).
+
+## Drive tests (each: do it, then ask Claude to read the logs; pass criteria are what the logs must show)
+1. **EV and engine transitions** (the hybrid runs on the battery only up to some speed or load, then the engine starts)
+   - Do: normal town and suburban driving with several EV-to-engine and engine-to-EV transitions, first manual, then with cruise and lane assist on. Note roughly when the engine kicked in.
+   - Pass: `safetyRxChecksInvalid` stays 0%; 0x105 (gas) never has a gap over 1 s and no bad checksum or counter strikes; no unexpected controlsAllowed drops; no new alerts at transitions.
+2. **Longer drive (30 min or more, mixed roads, including a highway stretch)**
+   - Pass: same as above for the whole route; no panda faults; no unexplained disengagements.
+3. **Stock cruise cycles** (10 engage/disengage cycles: main button, set, resume, cancel knob, brake)
+   - Pass: each engagement stays on until you end it; no comma 0x10B cancel frames except when you cancel; controlsAllowed follows the car's cruise state within about 1 s.
+4. **Brake and gas while engaged**
+   - Do: tap the brake at speed with cruise on; press the gas briefly while engaged.
+   - Pass: brake ends cruise cleanly; gas shows `gasPressedOverride` and does not end lateral or fight; no stuck gas state afterwards.
+5. **Steering override**
+   - Do: take the wheel firmly, release it.
+   - Pass: openpilot yields while you steer and resumes smoothly; tracking error is large only while you are steering.
+6. **Lane changes** (3 left, 3 right, with the signal)
+   - Pass: each completes; alerts normal; no wheel jerk.
+7. **Stop and go** (traffic, standstill, resume)
+   - Pass: cruise behavior matches the stock car; no cancels at standstill; lateral behaves at low speed (below 10 mph large errors are expected only while you steer).
+8. **Door, seatbelt and blinker alerts while engaged** (do at a stop: door open, unbuckle)
+   - Pass: alerts appear and engagement ends as designed.
+9. **Restarts** (3 key cycles, one with the engine starting mid-drive)
+   - Pass: fingerprints every time; no stale CarParams; panda reaches safety mode hyundaiCanfd each time.
+10. **Optional, separate test: openpilot longitudinal** (only if wanted; never in the same drive as an unverified item)
+   - Pass criteria to be written before trying it.
+
+## Checks only Claude can do (from logs, no driving needed)
+- [ ] Re-run the RX-check emulator (`analysis/phase3/rxcheck_verify.py`) on every new route; 0x105 clean, no gaps over 1 s.
+- [ ] Verify the panda's gas decode against the car state directly (bits 103 to 112 vs `gasPressed`).
+- [ ] Look at `controlsAllowed` vs the car's cruise state timing on every engagement.
+- [ ] Run the opendbc mutation tests and the coverage check (needs the coverage tool installed; ask first).
+- [ ] Find what the stock LFA2 steering message follows (0x110 or 0xCB) from a stock-LFA2 route (not needed for the fix to work).
+
+## Gates before proposing the fix upstream
+- [ ] Items 1 to 9 above pass on at least 3 separate drives, including one 30-minute-plus drive.
+- [ ] Mutation tests and coverage done, with a hybrid test route added to `car/tests/routes.py` if a suitable one exists.
+- [ ] Someone other than the author has read `hyundai_canfd.h` and the tests (ask the sunnypilot maintainers).
+- [ ] The fix is its own small PR, separate from the fingerprint PR; the fork stays thin and merges upstream regularly.
+- [ ] Raw logs shared privately only (they contain VIN and GPS).
+
+## Rollback (device, over SSH, keys in `~/.ssh/rosty_ed25519`)
+1. Set the git remote `origin` back to `https://github.com/aron613/sunnypilot.git` and `UpdaterTargetBranch` to `palisade-lx3-hda2`, then signal the updater (`kill -HUP <updated pid>`), then reboot with the car off. The old firmware is re-flashed automatically.
+2. Exact restore: `/data/openpilot_backup_48d8fc6.tar` (Aron's tree 48d8fc627) and `/data/panda_fw_backup/` on the device. The local fingerprint edit is `/data/fingerprints_local_edit.patch`.
+3. Ask before any reboot, flash or remote change.
+
+## Open questions
+- Does 0x105 keep arriving with a valid checksum in every EV/engine state? (item 1)
+- What is the real meaning of the pedal field on the hybrid (`gasPressed` flips at standstill were seen in early logs)?
+- The 0x125 angle showed magnitudes up to about 510 deg in some routes; sensor wrap or calibration? Not investigated.
+- Upstream: gating on the existing hybrid-gas bit (done) vs a new flag; maintainer preference.
