@@ -64,7 +64,7 @@ Any wheel jerk, pull, or fighting you; a new or repeated alert you do not unders
 
 ## Rollback (device, over SSH, keys in `~/.ssh/rosty_ed25519`)
 1. Set the git remote `origin` back to `https://github.com/aron613/sunnypilot.git` and `UpdaterTargetBranch` to `palisade-lx3-hda2`, then signal the updater (`kill -HUP <updated pid>`), then reboot with the car off. The old firmware is re-flashed automatically.
-2. Exact restore: `/data/openpilot_backup_48d8fc6.tar` (Aron's tree 48d8fc627) and `/data/panda_fw_backup/` on the device. The local fingerprint edit is `/data/fingerprints_local_edit.patch`.
+2. Exact restore: the backup of Aron's tree (48d8fc627) is `openpilot_backup_48d8fc6.tar` (6.2 GB, sha256 807b2073ecf9f012...) kept on the server in `/data/palisade-hybrid-handoff/backups/`, no longer on the device; copy it back with scp before restoring. The old panda firmware backup (`/data/panda_fw_backup/`), the local fingerprint patch (`/data/fingerprints_local_edit.patch`) and `/data/fingerprints.py.bak` are still on the device (and copied to the same server folder). Aron's commit 48d8fc627 also stays reachable on GitHub, so the updater route (item 1) gets the same code without the tar.
 3. Ask before any reboot, flash or remote change.
 
 ## Open questions
