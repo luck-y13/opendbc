@@ -11,6 +11,8 @@ Software under test: luck-y13/sunnypilot `palisade-hybrid` with opendbc_repo fro
 - [x] Openpilot lateral (MADS) tracks: at >=25 mph hands-off, median error 0.19 deg, p99 1.7 deg.
 - [x] Lane changes worked (3).
 - [~] EV/engine transitions: the driver reports the engine kicked in a few times during the engaged drive (route 0000000e, 581 s). Emulating the new RX table on that route: 0x105 29060 frames, 0 bad checksums, exact +2 steps, no gaps over 1 s, max 1 counter strike (invalid needs 5); all seven checked messages clean. The transitions themselves are not visible in the logs (no known engine-state signal), so this is evidence, not a formal test; item 1 below still open.
+- [x] Five more routes (0000000f to 00000013, 70 segments, about 62 min of driving, max 55 mph; lateral-only, the car's stock cruise was not used): RX-check emulation clean on all seven checked messages (0x105: ~204k frames, 0 bad checksums, exact +2, no gaps over 1 s); `safetyRxChecksInvalid` 0.0%; no panda faults; no 0x10B frames from the comma. Openpilot lateral active 1017 s + 237 s + 374 s (routes f, 10, 12); lane changes worked (8 on route f, 2 on route 12). Tracking at >=25 mph hands-off: median 0.18 deg, p99 1.3 deg, max 8.0 deg, 100% within 5 deg (100k samples).
+- [~] Low-speed tight turns: twice the alert 'Take Control - Turn Exceeds Steering Limit' (and `steerSaturated` events: 3 on route f, 6 on route 12) at 11 to 15 mph with command 134 to 210 deg while the measured angle lagged 25 to 40 deg behind. Hands-off tracking is weaker below 25 mph (10-25 mph: median 0.44 deg, p99 45 deg; <10 mph: p90 63 deg). Cause not yet determined (candidates: panda angle rate or jerk limits at low speed, the car's own rate limit, or the model asking for more than allowed). Not changed.
 - [ ] Everything below.
 
 ## Stop conditions (turn it all off and report; do not continue the test)
@@ -68,5 +70,6 @@ Any wheel jerk, pull, or fighting you; a new or repeated alert you do not unders
 ## Open questions
 - Does 0x105 keep arriving with a valid checksum in every EV/engine state? (item 1)
 - What is the real meaning of the pedal field on the hybrid (`gasPressed` flips at standstill were seen in early logs)?
+- Low-speed steering saturation (see snapshot): which limit is hit, and is it the same on the gas LX3? Do not change limits without maintainer input.
 - The 0x125 angle showed magnitudes up to about 510 deg in some routes; sensor wrap or calibration? Not investigated.
 - Upstream: gating on the existing hybrid-gas bit (done) vs a new flag; maintainer preference.
