@@ -57,12 +57,13 @@ Any wheel jerk, pull, or fighting you; a new or repeated alert you do not unders
 - [ ] Re-run the RX-check emulator (`analysis/phase3/rxcheck_verify.py`) on every new route; 0x105 clean, no gaps over 1 s.
 - [ ] Verify the panda's gas decode against the car state directly (bits 103 to 112 vs `gasPressed`).
 - [ ] Look at `controlsAllowed` vs the car's cruise state timing on every engagement.
-- [ ] Run the opendbc mutation tests and the coverage check (needs the coverage tool installed; ask first).
+- [x] Ran the opendbc safety suite with the repo's own coverage procedure: sanitizer pass and coverage pass both OK (12961 tests); `gcovr` reports 100% line and branch coverage for all safety files (`hyundai_canfd.h` 214/214 branches). Done on a throwaway copy with gcovr, tree-sitter and tree-sitter-c installed in a temp venv.
+- [x] Mutation tests: all 237 mutants in `hyundai_canfd.h` killed; full run 2190 mutants, 2189 killed, 1 survivor (`safety.h:119`, loop bound 3U to 4U in `get_addr_check_index`). The same single survivor appears on the code from before the fix (2188 mutants, 2187 killed), so it is not caused by this change. Caveat: this server's gcc 12 lacks `-fstrict-flex-arrays=3` (used by `mutation.py`), so that flag was removed in the throwaway copy only; that flag controls a bounds check and is the likely reason the survivor is not caught here. Not run: the lint/MISRA (cppcheck) step of `test.sh`. RX-table field values are not mutated by this tool; they are covered by the explicit hybrid tests.
 - [ ] Find what the stock LFA2 steering message follows (0x110 or 0xCB) from a stock-LFA2 route (not needed for the fix to work).
 
 ## Gates before proposing the fix upstream
 - [ ] Items 1 to 9 above pass on at least 3 separate drives, including one 30-minute-plus drive.
-- [ ] Mutation tests and coverage done, with a hybrid test route added to `car/tests/routes.py` if a suitable one exists.
+- [~] Mutation tests and coverage done (see above); still open: a hybrid test route in `car/tests/routes.py` if a suitable one exists, and the lint/MISRA step on a build with a newer gcc/cppcheck.
 - [ ] Someone other than the author has read `hyundai_canfd.h` and the tests (ask the sunnypilot maintainers).
 - [ ] The fix is its own small PR, separate from the fingerprint PR; the fork stays thin and merges upstream regularly.
 - [ ] Raw logs shared privately only (they contain VIN and GPS).
